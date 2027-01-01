@@ -1,6 +1,7 @@
 {
 	"name": "bqe",
-	"module": "index.ts",
+	"version": "2.0.0",
+	"module": "index.js",
 	"type": "module",
 	"private": true,
 	"scripts": {
@@ -9,6 +10,8 @@
 	"dependencies": {
 		"@elysiajs/cors": "^1.4.2",
 		"@elysiajs/static": "^1.4.10",
+		"@socket.io/bun-engine": "^0.1.2",
+		"deadslog": "^2.0.0",
 		"elysia": "^1.4.29",
 		"socket.io": "^4.8.3"
 	},

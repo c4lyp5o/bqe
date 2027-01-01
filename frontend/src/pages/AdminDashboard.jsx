@@ -1,326 +1,206 @@
-// BQE v2 — FE2: Admin Dashboard
-// Editable facility name + display text. Queue cards with call/recall/arrived.
-// Shows both admin code and TV code.
-
-import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import {
-	ArrowLeft,
-	BellRing,
-	Check,
-	LogOut,
-	RotateCcw,
-	Ticket,
-} from "lucide-react";
+// bqe — staff dashboard: rename the facility, call, recall and check in tickets.
+import { BellRing, Check, LogOut, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import CloseSessionModal from "../components/CloseSessionModal";
+import { Brand, Shell } from "../ez/Shell";
+import { toast } from "../ez/toast";
+import { btn, Chip, cx, EmptyState, inputCls, Loading, labelCls, Panel, Stat } from "../ez/ui";
 import { api } from "../lib/api";
 import { useSocket } from "../lib/socket";
-import CloseAppModal from "../components/CloseAppModal";
 
-const STATUS_LABELS = {
-	waiting: "Waiting",
-	called: "Called",
-	no_show: "No Show",
-	arrived: "Arrived",
+const STATUS = {
+	waiting: { label: "Waiting", tone: "neutral" },
+	called: { label: "Called", tone: "warn" },
+	no_show: { label: "No show", tone: "bad" },
+	arrived: { label: "Arrived", tone: "ok" },
 };
 
-const STATUS_CHIP = {
-	waiting: "bg-raised border border-hair text-ink-muted",
-	called: "bg-warn-tint border border-warn/30 text-warn",
-	no_show: "bg-danger-tint border border-danger/30 text-danger",
-	arrived: "bg-accent-tint border border-accent/30 text-accent-bright",
-};
+const brand = <Brand name="bqe" scope="Admin" />;
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-const STATUS_CARD = {
-	waiting: "",
-	called: "border-warn/25",
-	no_show: "border-danger/25",
-	arrived: "border-accent/25",
-};
+/** Keyed by the saved values, so a ticket event never resets what is being typed. */
+function Details({ code, name, displayText }) {
+	const [facName, setFacName] = useState(name);
+	const [text, setText] = useState(displayText);
+	const [saving, setSaving] = useState(false);
+
+	const handleSave = async (e) => {
+		e.preventDefault();
+		setSaving(true);
+		try {
+			await api.updateFacility(code, { name: facName, displayText: text });
+			toast.success("Saved");
+		} catch (err) {
+			toast.error(err.message);
+		}
+		setSaving(false);
+	};
+
+	return (
+		<Panel title="Display">
+			<form onSubmit={handleSave} className="grid gap-4 md:grid-cols-2">
+				<div>
+					<label htmlFor="fac-name" className={labelCls}>
+						Facility name
+					</label>
+					<input
+						id="fac-name"
+						value={facName}
+						onChange={(e) => setFacName(e.target.value)}
+						className={inputCls}
+					/>
+				</div>
+				<div>
+					<label htmlFor="fac-text" className={labelCls}>
+						Text on the TV (optional)
+					</label>
+					<input
+						id="fac-text"
+						value={text}
+						onChange={(e) => setText(e.target.value)}
+						className={inputCls}
+					/>
+				</div>
+				<div>
+					<button type="submit" disabled={saving} className={cx(btn.base, btn.ghost)}>
+						{saving ? "Saving…" : "Save changes"}
+					</button>
+				</div>
+			</form>
+		</Panel>
+	);
+}
 
 export default function AdminDashboard() {
 	const { code } = useParams();
 	const nav = useNavigate();
-	const { state } = useSocket(code);
-	const [facName, setFacName] = useState("");
-	const [displayText, setDisplayText] = useState("");
-	const [saving, setSaving] = useState(false);
-	const [saved, setSaved] = useState(false);
-	const [error, setError] = useState("");
-	const [showCloseModal, setShowCloseModal] = useState(false);
+	const { state, error } = useSocket(code);
+	const [closing, setClosing] = useState(false);
 
+	// Closing the tab by accident loses the session; only the browser's own
+	// dialog may be shown there.
 	useEffect(() => {
-		if (state) {
-			setFacName(state.name);
-			setDisplayText(state.displayText || "");
-		}
-	}, [state]);
-
-	// Native browser dialog is the only UI allowed during a real tab/window close.
-	useEffect(() => {
-		const handleBeforeUnload = (e) => {
+		const warn = (e) => {
 			e.preventDefault();
 			e.returnValue = "";
 		};
-		window.addEventListener("beforeunload", handleBeforeUnload);
-		return () =>
-			window.removeEventListener("beforeunload", handleBeforeUnload);
+		window.addEventListener("beforeunload", warn);
+		return () => window.removeEventListener("beforeunload", warn);
 	}, []);
 
-	const handleSave = async () => {
-		setSaving(true);
+	const act = async (ticketId, action) => {
 		try {
-			await api.updateFacility(code, { name: facName, displayText });
-			setSaved(true);
-			setTimeout(() => setSaved(false), 2000);
+			await api[action](code, ticketId);
 		} catch (err) {
-			setError(err.message);
-		} finally {
-			setSaving(false);
+			toast.error(err.message);
 		}
 	};
 
-	const action = useCallback(
-		async (ticketId, actionType) => {
-			try {
-				await api[actionType](code, ticketId);
-			} catch (err) {
-				setError(err.message);
-			}
-		},
-		[code],
-	);
-
 	if (!state) {
 		return (
-			<div className="min-h-screen flex items-center justify-center">
-				<p className="text-ink-muted animate-pulse text-sm">
-					Loading facility…
-				</p>
-			</div>
+			<Shell brand={brand} title="Dashboard">
+				{error ? <EmptyState title={error} hint="Check the admin code." /> : <Loading label="Loading facility…" />}
+			</Shell>
 		);
 	}
 
 	return (
-		<div className="min-h-screen px-4 md:px-8 py-6 max-w-5xl mx-auto">
-			{/* Header */}
-			<header className="flex items-center justify-between gap-4 mb-8">
-				<div className="flex items-center gap-3">
-					<button
-						type="button"
-						className="btn-ghost"
-						onClick={() => nav("/")}
-						title="Back to start"
-					>
-						<ArrowLeft className="size-4" />
-					</button>
-					<div>
-						<h1 className="text-2xl font-bold tracking-tight">
-							{state.name}
-						</h1>
-						<p className="text-sm text-ink-muted">Admin dashboard</p>
-					</div>
-				</div>
-				<div className="flex items-center gap-3">
-					<div className="hidden sm:flex items-center gap-2">
-						<span className="chip bg-raised border border-hair text-ink-faint">
-							admin{" "}
-							<span className="font-mono text-ink tracking-[0.15em]">
-								{state.adminCode}
-							</span>
-						</span>
-						<span className="chip bg-raised border border-hair text-ink-faint">
-							tv{" "}
-							<span className="font-mono text-ink tracking-[0.15em]">
-								{state.tvCode}
-							</span>
-						</span>
-					</div>
-					<button
-						type="button"
-						className="btn-danger-soft"
-						onClick={() => setShowCloseModal(true)}
-					>
-						<LogOut className="size-4" />
+		<Shell
+			brand={brand}
+			title={state.name}
+			width="max-w-5xl"
+			aside={
+				<>
+					<Chip>
+						Admin <code className="tracking-[0.1em] text-ink">{state.adminCode}</code>
+					</Chip>
+					<Chip>
+						TV <code className="tracking-[0.1em] text-ink">{state.tvCode}</code>
+					</Chip>
+					<button type="button" className={cx(btn.sm, btn.danger)} onClick={() => setClosing(true)}>
+						<LogOut className="size-3.5" />
 						Close session
 					</button>
-				</div>
-			</header>
+				</>
+			}
+		>
+			<div className="space-y-4">
+				<Panel bodyClass="grid grid-cols-3 gap-4">
+					<Stat lead label="Now serving" value={state.nowServing?.label} />
+					<Stat label="Waiting" value={state.waitingCount} />
+					<Stat label="Served" value={state.servedCount} />
+				</Panel>
 
-			{/* Editable fields */}
-			<section className="card p-6 mb-6">
-				<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-					<div>
-						<label className="block text-xs uppercase tracking-wider text-ink-muted mb-2">
-							Facility name
-						</label>
-						<input
-							type="text"
-							value={facName}
-							onChange={(e) => setFacName(e.target.value)}
-							className="input"
+				<Panel title="Queue">
+					{state.tickets.length === 0 ? (
+						<EmptyState
+							title="No tickets yet."
+							hint="Open the TV code on a screen. People scan the QR code there to join."
 						/>
-					</div>
-					<div>
-						<label className="block text-xs uppercase tracking-wider text-ink-muted mb-2">
-							Display text (TV)
-						</label>
-						<input
-							type="text"
-							value={displayText}
-							onChange={(e) => setDisplayText(e.target.value)}
-							placeholder="Optional — shown on TV display"
-							className="input"
-						/>
-					</div>
-				</div>
-				<div className="flex items-center gap-3">
-					<button
-						type="button"
-						onClick={handleSave}
-						disabled={saving}
-						className="btn-primary"
-					>
-						{saving ? "Saving…" : "Save changes"}
-					</button>
-					{saved && (
-						<span className="text-sm text-accent-bright inline-flex items-center gap-1">
-							<Check className="size-4" /> Saved
-						</span>
-					)}
-				</div>
-			</section>
-
-			{/* Stats */}
-			<section className="grid grid-cols-3 gap-4 mb-6">
-				<div className="card p-5 text-center">
-					<p className="text-3xl font-bold tabular-nums">
-						{state.waitingCount}
-					</p>
-					<p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
-						Waiting
-					</p>
-				</div>
-				<div
-					className={`card p-5 text-center transition-colors ${
-						state.nowServing ? "border-accent/40 bg-accent-tint/40" : ""
-					}`}
-				>
-					<p className="text-3xl font-bold font-mono text-accent-bright">
-						{state.nowServing ? state.nowServing.label : "—"}
-					</p>
-					<p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
-						Now serving
-					</p>
-				</div>
-				<div className="card p-5 text-center">
-					<p className="text-3xl font-bold tabular-nums">
-						{state.servedCount}
-					</p>
-					<p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
-						Served
-					</p>
-				</div>
-			</section>
-
-			{/* Queue */}
-			<section>
-				<h2 className="text-sm font-semibold text-ink-2 mb-3">Queue</h2>
-				{state.tickets.length === 0 ? (
-					<div className="card p-10 text-center">
-						<Ticket className="size-8 text-ink-faint mx-auto mb-3" />
-						<p className="text-ink-muted text-sm">
-							No tickets yet. Put the TV code on the display so customers
-							can join.
-						</p>
-					</div>
-				) : (
-					<div className="space-y-2.5">
-						{state.tickets.map((ticket) => (
-							<div
-								key={ticket.id}
-								className={`card p-4 flex items-center justify-between gap-4 transition-colors ${
-									STATUS_CARD[ticket.status] || ""
-								}`}
-							>
-								<div className="flex items-center gap-4 min-w-0">
-									<p className="text-2xl font-bold font-mono tracking-tight">
-										{ticket.label}
-									</p>
-									<span
-										className={`chip ${
-											STATUS_CHIP[ticket.status] ||
-											"bg-raised border border-hair text-ink-muted"
-										}`}
-									>
-										{STATUS_LABELS[ticket.status] || ticket.status}
+					) : (
+						<ul className="divide-y divide-line">
+							{state.tickets.map((t) => (
+								<li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+									<span className="font-mono text-xl font-semibold">{t.label}</span>
+									<Chip tone={STATUS[t.status]?.tone}>{STATUS[t.status]?.label ?? t.status}</Chip>
+									<span className="hidden text-[12px] text-mute md:inline">
+										{t.calledAt && `called ${clock(t.calledAt)}`}
+										{t.calledAt && t.arrivedAt && " · "}
+										{t.arrivedAt && `arrived ${clock(t.arrivedAt)}`}
 									</span>
-									{(ticket.calledAt || ticket.arrivedAt) && (
-										<span className="text-xs text-ink-faint font-mono hidden md:inline truncate">
-											{ticket.calledAt &&
-												`called ${new Date(ticket.calledAt).toLocaleTimeString([], {
-													hour: "2-digit",
-													minute: "2-digit",
-												})}`}
-											{ticket.calledAt && ticket.arrivedAt && " · "}
-											{ticket.arrivedAt &&
-												`arrived ${new Date(ticket.arrivedAt).toLocaleTimeString([], {
-													hour: "2-digit",
-													minute: "2-digit",
-												})}`}
-										</span>
-									)}
-								</div>
-								<div className="flex gap-2 shrink-0">
-									{ticket.status === "waiting" && (
-										<button
-											type="button"
-											className="btn-warn-soft"
-											onClick={() => action(ticket.id, "call")}
-										>
-											<BellRing className="size-4" />
-											Call
-										</button>
-									)}
-									{(ticket.status === "called" ||
-										ticket.status === "no_show") && (
-										<>
+									<div className="ml-auto flex gap-2">
+										{t.status === "waiting" && (
 											<button
 												type="button"
-												className="btn-secondary"
-												onClick={() => action(ticket.id, "recall")}
+												className={cx(btn.base, btn.ghost)}
+												onClick={() => act(t.id, "call")}
 											>
-												<RotateCcw className="size-4" />
-												Recall
+												<BellRing className="size-4" />
+												Call
 											</button>
-											<button
-												type="button"
-												className="btn-primary"
-												onClick={() => action(ticket.id, "arrived")}
-											>
-												<Check className="size-4" />
-												Arrived
-											</button>
-										</>
-									)}
-								</div>
-							</div>
-						))}
-					</div>
-				)}
-			</section>
+										)}
+										{(t.status === "called" || t.status === "no_show") && (
+											<>
+												<button
+													type="button"
+													className={cx(btn.base, btn.ghost)}
+													onClick={() => act(t.id, "recall")}
+												>
+													<RotateCcw className="size-4" />
+													Recall
+												</button>
+												<button
+													type="button"
+													className={cx(btn.base, btn.primary)}
+													onClick={() => act(t.id, "arrived")}
+												>
+													<Check className="size-4" />
+													Arrived
+												</button>
+											</>
+										)}
+									</div>
+								</li>
+							))}
+						</ul>
+					)}
+				</Panel>
 
-			{error && (
-				<div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#241116] border border-danger/30 text-danger px-5 py-3 rounded-xl text-sm shadow-lg z-50">
-					{error}
-				</div>
-			)}
+				<Details
+					key={`${state.name}\n${state.displayText}`}
+					code={code}
+					name={state.name}
+					displayText={state.displayText || ""}
+				/>
+			</div>
 
-			<CloseAppModal
-				open={showCloseModal}
+			<CloseSessionModal
+				open={closing}
 				adminCode={state.adminCode}
-				onCancel={() => setShowCloseModal(false)}
+				onCancel={() => setClosing(false)}
 				onConfirm={() => nav("/")}
 			/>
-		</div>
+		</Shell>
 	);
 }

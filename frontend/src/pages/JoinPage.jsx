@@ -1,9 +1,8 @@
-// BQE v2 — Join page (phone input, scanned from QR)
-// Customer scans QR on TV, lands here, enters phone, gets ticket.
-
+// bqe — where the QR code on the TV leads: get a ticket.
 import { useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, QrCode, Ticket } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Centered } from "../components/Centered";
+import { btn, cx, inputCls, labelCls, panelPad } from "../ez/ui";
 import { api } from "../lib/api";
 
 export default function JoinPage() {
@@ -20,74 +19,58 @@ export default function JoinPage() {
 		setLoading(true);
 		setError("");
 		try {
-			const data = await api.join(code, {
-				phone: phone.trim() || undefined,
-				nonce,
-			});
+			const data = await api.join(code, { phone: phone.trim() || undefined, nonce });
 			nav(`/ticket/${data.ticket.id}`);
 		} catch (err) {
 			setError(err.message);
-		} finally {
-			setLoading(false);
 		}
+		setLoading(false);
 	};
 
 	if (!code) {
 		return (
-			<div className="min-h-screen flex items-center justify-center px-6">
-				<div className="card p-8 max-w-sm w-full text-center space-y-3">
-					<QrCode className="size-8 text-danger mx-auto" />
-					<p className="text-ink font-semibold">Invalid QR code</p>
-					<p className="text-sm text-ink-muted">Missing facility code.</p>
-					<a href="/" className="btn-ghost mt-2 text-sm">
-						← Back to start
-					</a>
+			<Centered>
+				<div className={cx(panelPad, "w-full max-w-sm text-center")}>
+					<h1 className="text-[15px] font-semibold">This QR code is not complete</h1>
+					<p className="mt-1 text-[13px] text-mute">Scan the code on the display again.</p>
+					<Link to="/" className={cx(btn.base, btn.ghost, "mt-4")}>
+						Back to start
+					</Link>
 				</div>
-			</div>
+			</Centered>
 		);
 	}
 
 	return (
-		<div className="min-h-screen flex flex-col items-center justify-center px-6 py-10">
-			<div className="w-full max-w-sm card p-7 space-y-5">
-				<div className="flex flex-col items-center text-center space-y-3">
-					<div className="size-12 rounded-2xl bg-accent/15 border border-accent/25 flex items-center justify-center">
-						<Ticket className="size-6 text-accent-bright" />
-					</div>
-					<div>
-						<h1 className="text-xl font-bold tracking-tight">
-							Join the queue
-						</h1>
-						<p className="text-sm text-ink-muted mt-1">
-							Enter your phone number to receive your ticket
-						</p>
-					</div>
-				</div>
-				<form onSubmit={handleJoin} className="space-y-3">
-					<input
-						type="tel"
-						placeholder="+60 12 345 6789"
-						value={phone}
-						onChange={(e) => setPhone(e.target.value)}
-						className="input text-center text-lg"
-						disabled={loading}
-					/>
-					<button
-						type="submit"
-						disabled={loading}
-						className="btn-primary w-full"
-					>
-						{loading ? "Getting your ticket…" : "Get ticket"}
-					</button>
-					<p className="text-xs text-ink-faint text-center">
-						Phone is optional — it&apos;s hashed and never shared.
+		<Centered>
+			<form onSubmit={handleJoin} className={cx(panelPad, "w-full max-w-sm")}>
+				<h1 className="text-[15px] font-semibold">Join the queue</h1>
+				<label htmlFor="phone" className={cx(labelCls, "mt-4")}>
+					Phone number (optional)
+				</label>
+				<input
+					id="phone"
+					type="tel"
+					autoComplete="tel"
+					value={phone}
+					onChange={(e) => setPhone(e.target.value)}
+					className={cx(inputCls, "text-[16px]")}
+					disabled={loading}
+				/>
+				<p className="mt-2 text-[12px] text-mute">Stored hashed, never as the number itself.</p>
+				<button
+					type="submit"
+					disabled={loading}
+					className={cx(btn.base, btn.primary, "mt-4 w-full")}
+				>
+					{loading ? "Getting your ticket…" : "Get a ticket"}
+				</button>
+				{error && (
+					<p role="alert" className="mt-3 text-[13px] text-bad">
+						{error}
 					</p>
-				</form>
-				{error && <p className="text-sm text-danger text-center">{error}</p>}
-			</div>
-			<a href="/" className="btn-ghost mt-6 text-sm">
-				<ArrowLeft className="size-4" /> Back to start
-			</a>
-		</div>
+				)}
+			</form>
+		</Centered>
 	);
 }

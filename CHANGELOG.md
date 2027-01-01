@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Changed
+- Removed the unused `@elysiajs/static` package.
+
 ## [3.0.0] - 2027-01-01
 
 ### Upgrading

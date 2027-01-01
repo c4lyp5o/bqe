@@ -18,6 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - `compose.example.yml`, `DEVELOPER.md` and `AGENTS.md`.
 
 ### Changed
+- Dependencies updated, including concurrently 10.
 - Development images are published as `:development`.
 - Fonts are part of the app instead of loaded from Google.
 

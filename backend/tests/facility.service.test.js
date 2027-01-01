@@ -62,7 +62,7 @@ describe("FacilityService", () => {
 
 	test("ticket info reports waiting ahead", async () => {
 		const fac = FacilityService.create({ body: { name: "Clinic E" } });
-		const t1 = await FacilityService.join({
+		const _t1 = await FacilityService.join({
 			params: { code: fac.adminCode },
 			body: {},
 		});

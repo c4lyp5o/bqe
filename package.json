@@ -1,25 +1,23 @@
 {
-  "name": "bqe",
-  "private": true,
-  "type": "module",
-  "version": "2.0.0",
-  "scripts": {
-    "install:backend": "cd backend && bun install",
-    "install:frontend": "cd frontend && bun install",
-    "install": "bun install:backend && bun install:frontend",
-    "dev:backend": "cd backend && bun --watch index.js",
-    "dev:frontend": "cd frontend && bun dev",
-    "dev": "conc -n \"BACKEND,FRONTEND\" -c \"cyan,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "build:client": "cd frontend && bun run build",
-    "test:backend": "cd backend && bun test",
-    "start": "pm2-runtime start ecosystem.config.js --env production",
-    "stop": "pm2 stop all",
-    "restart": "pm2 restart all",
-    "logs": "pm2 monit"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.5.8",
-    "@types/bun": "latest",
-    "concurrently": "^9.2.1"
-  }
+	"name": "bqe",
+	"version": "3.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"install:backend": "cd backend && bun install",
+		"install:frontend": "cd frontend && bun install",
+		"install": "bun install --ignore-scripts && bun run install:backend && bun run install:frontend",
+		"dev:backend": "bun --watch backend/index.js",
+		"dev:frontend": "cd frontend && bun run dev",
+		"dev": "conc -n \"BACKEND,FRONTEND\" -c \"cyan,yellow\" \"bun run dev:backend\" \"bun run dev:frontend\"",
+		"build:client": "cd frontend && bun run build",
+		"test": "cd backend && bun test",
+		"start": "NODE_ENV=production bun backend/index.js",
+		"lint": "biome lint .",
+		"lint:fix": "biome lint --write ."
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.12",
+		"concurrently": "^10.1.0"
+	}
 }

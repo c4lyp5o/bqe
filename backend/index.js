@@ -3,9 +3,9 @@
 
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
-import { existsSync } from "node:fs";
-import { join, normalize } from "node:path";
-import { createServer } from "node:http";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
+import { Server as Engine } from "@socket.io/bun-engine";
 import { Server } from "socket.io";
 
 import { initDb } from "./db/schema.js";
@@ -15,14 +15,19 @@ import { HealthRoute } from "./routes/health.route.js";
 import { FacilityRoute } from "./routes/facility.route.js";
 
 import { config } from "./config.js";
+import { logger } from "./logger.js";
 
+mkdirSync(dirname(config.DB_PATH), { recursive: true });
 initDb(config.DB_PATH);
 
 // ─── Realtime (socket.io) ────────────────────────────────────────
-const httpServer = createServer();
-const io = new Server(httpServer, {
-	cors: { origin: config.CLIENT_ORIGIN, credentials: true },
-});
+// Same port as the API, so one published port (or one proxy route) is enough.
+const corsOptions = config.CLIENT_ORIGIN
+	? { origin: config.CLIENT_ORIGIN, credentials: true }
+	: null;
+const io = new Server();
+const engine = new Engine({ path: "/socket.io/", ...(corsOptions && { cors: corsOptions }) });
+io.bind(engine);
 setIo(io);
 
 io.on("connection", (socket) => {
@@ -37,15 +42,12 @@ io.on("connection", (socket) => {
 	socket.on("ping", () => socket.emit("pong", { t: Date.now() }));
 });
 
-httpServer.listen(config.WS_PORT, config.HOST, () => {
-	console.log(`[WS] socket.io on ${config.HOST}:${config.WS_PORT}`);
-});
-
 // ─── REST (Elysia) ───────────────────────────────────────────────
 const hasClient = existsSync(join(config.CLIENT_DIR, "index.html"));
 
-const app = new Elysia()
-	.use(cors({ origin: config.CLIENT_ORIGIN, credentials: true }))
+new Elysia()
+	.use(corsOptions ? cors(corsOptions) : new Elysia())
+	.all("/socket.io/", ({ request, server }) => engine.handleRequest(request, server))
 	.use(HealthRoute)
 	.use(FacilityRoute)
 	.get("/*", async ({ request, set }) => {
@@ -69,13 +71,13 @@ const app = new Elysia()
 			set.status = 404;
 			return { ok: false, message: "Not found" };
 		}
-		console.error(`[ERR] ${code}`, error?.message || error);
+		logger.error(`[http] ${code}: ${error?.stack || error?.message || error}`);
 		set.status = 500;
 		return { ok: false, message: "Internal error" };
 	})
-	.listen({ port: config.PORT, hostname: config.HOST });
+	.listen({ ...engine.handler(), port: config.PORT, hostname: config.HOST });
 
-console.log(`BQE on ${config.HOST}:${config.PORT}. Mode: (${config.NODE_ENV})`);
+logger.info(`[server] bqe on ${config.HOST}:${config.PORT} (${config.NODE_ENV}), database ${config.DB_PATH}`);
 
 const shutdown = () => {
 	io.close();

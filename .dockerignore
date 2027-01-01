@@ -8,7 +8,13 @@ node_modules/
 **/node_modules/
 frontend/dist/
 dist/
-backend/data/
+/data/
+bqe-data/
+# Local databases: an image must never carry one
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
 
 # Local config & secrets — never baked into the image
 **/.env

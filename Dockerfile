@@ -1,46 +1,37 @@
-# ============================
-# Stage 1: Client Builder
-# ============================
-FROM oven/bun:1.3.14-alpine AS builder
+# ez standard Dockerfile: a build stage for the frontend bundle, then an Alpine
+# runtime that runs as the unprivileged `bun` user (uid 1000) with a wget
+# healthcheck. Keep the Bun version in step with `bun-version` in .github/workflows.
+
+# ---- build: frontend bundle ----
+FROM oven/bun:1.4.5-alpine AS build
 WORKDIR /app
-
-# Public URLs are baked into the bundle at build time (both optional).
-ARG VITE_WS_URL=""
-ARG VITE_APP_URL=""
-ENV VITE_WS_URL=$VITE_WS_URL VITE_APP_URL=$VITE_APP_URL
-
 COPY frontend/package.json frontend/bun.lock ./frontend/
 RUN cd frontend && bun install --frozen-lockfile
-
 COPY frontend ./frontend
 RUN cd frontend && bun run build
 
-# ============================
-# Stage 2: Production
-# ============================
-FROM oven/bun:1.3.14-alpine
+# ---- runtime ----
+FROM oven/bun:1.4.5-alpine
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.title="bqe" \
+	org.opencontainers.image.source="https://github.com/c4lyp5o/bqe" \
+	org.opencontainers.image.licenses="MIT" \
+	org.opencontainers.image.version="$APP_VERSION"
+RUN apk add --no-cache tzdata
+ENV TZ=Asia/Kuala_Lumpur \
+	NODE_ENV=production \
+	HOST=0.0.0.0 \
+	PORT=5000 \
+	DATA_DIR=/data
 WORKDIR /app
-
-RUN apk add --no-cache tzdata curl
-ENV TZ=Asia/Kuala_Lumpur
-
 COPY backend/package.json backend/bun.lock ./backend/
-RUN cd backend && bun install --production --frozen-lockfile
-
+RUN cd backend && bun install --production --frozen-lockfile --ignore-scripts
 COPY backend ./backend
-COPY --from=builder /app/frontend/dist ./frontend/dist
-
-# SQLite lives on a volume so data survives redeploys.
-ENV NODE_ENV=production DB_PATH=/data/bqe.db PORT=5000 WS_PORT=5001
-RUN mkdir -p /data && chown -R bun:bun /data /app
-VOLUME /data
+COPY --from=build /app/frontend/dist ./frontend/dist
+RUN mkdir -p /data /data/logs && chown -R bun:bun /data /data/logs
 USER bun
-
-# 5000 = HTTP (API + static client), 5001 = socket.io
-EXPOSE 5000 5001
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD curl -fs http://localhost:5000/api/v1 || exit 1
-
-# Process supervision is Docker's job (--restart unless-stopped); PM2 is not needed here.
+VOLUME ["/data"]
+EXPOSE 5000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
+	CMD wget -qO- "http://127.0.0.1:${PORT}/api/v1" >/dev/null || exit 1
 CMD ["bun", "backend/index.js"]

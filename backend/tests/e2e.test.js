@@ -3,13 +3,15 @@
 // over HTTP + socket.io: health, facility lifecycle, ticket lifecycle,
 // authorization, QR gating, and realtime state pushes.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { io as Client } from "socket.io-client";
 
 const PORT = 3999;
-const WS_PORT = 3998;
 const BASE = `http://localhost:${PORT}/api/v1`;
-const WS_URL = `http://localhost:${WS_PORT}`;
-const DB = `/tmp/bqe-e2e-${process.pid}.db`;
+const WS_URL = `http://localhost:${PORT}`;
+const DATA = mkdtempSync(join(tmpdir(), "bqe-e2e-"));
 
 let proc;
 let socket;
@@ -47,8 +49,9 @@ beforeAll(async () => {
 		env: {
 			...process.env,
 			PORT: String(PORT),
-			WS_PORT: String(WS_PORT),
-			DB_PATH: DB,
+			DATA_DIR: DATA,
+			// Explicit: without it config.js would open an old bqe.db in this checkout.
+			DB_PATH: join(DATA, "bqe.sqlite"),
 			NODE_ENV: "test",
 		},
 		stdout: "pipe",
@@ -60,6 +63,7 @@ beforeAll(async () => {
 afterAll(() => {
 	if (socket) socket.close();
 	proc?.kill();
+	rmSync(DATA, { recursive: true, force: true });
 });
 
 describe("BQE e2e", () => {

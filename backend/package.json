@@ -9,7 +9,6 @@
 	},
 	"dependencies": {
 		"@elysiajs/cors": "^1.4.3",
-		"@elysiajs/static": "^1.4.12",
 		"@socket.io/bun-engine": "^0.1.2",
 		"deadslog": "^2.0.0",
 		"elysia": "^1.4.34",

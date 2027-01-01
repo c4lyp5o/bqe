@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [3.0.0] - 2027-01-01
+
 ### Upgrading
 - **One port.** Live updates moved from `WS_PORT` (5001) to the app's own port. Remove `WS_PORT` and the second published port or proxy route.
 - **Build arguments are gone.** `VITE_WS_URL` and `VITE_APP_URL` are no longer read: the app uses the address it is opened at.
